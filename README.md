@@ -31,8 +31,9 @@ The test set is the last 15% of delivery days, held out by time. Errors are in $
 
 - **The LSTM cut test RMSE by 41.5%** relative to the strongest naive baseline (48-hour
   persistence), and roughly halved MAE.
-- **The random forest stayed competitive.** The LSTM is better on typical hours (lower MAE),
-  while the random forest limits large misses during spikes slightly better (lower RMSE).
+- **The random forest stayed competitive.** In the reported run, the LSTM was better on typical
+  hours (lower MAE) and the random forest limited large misses during spikes slightly better
+  (lower RMSE). The margin between them is within run-to-run variation (see Reproduce).
 - **Features mattered as much as architecture.** By permutation importance, the day-ahead load
   forecast is the most important single feature, followed by the generation outage forecast.
   At the group level, the forecast features rank first.
@@ -63,12 +64,38 @@ The test set is the last 15% of delivery days, held out by time. Errors are in $
 
 ## Reproduce
 
+Python 3.12. The raw PJM files are committed under `data/`, and the merged table is
+`initial_data.csv`, so no download is needed.
+
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-jupyter lab cs1090b_ms4_main_group25.ipynb   # run top to bottom; outputs go to lstm_outputs/
+jupyter nbconvert --to notebook --execute cs1090b_ms4_main_group25.ipynb --output executed.ipynb
 ```
 
-The raw PJM files are committed under `data/`, and the merged table is `initial_data.csv`.
+The notebook writes its metrics, model and figures to `lstm_outputs/`. To explore it
+interactively instead, `pip install jupyterlab` and open the notebook.
+
+**Reproducibility.** The notebook seeds every random number generator, but the LSTM's results
+still depend on the PyTorch version and the device:
+
+| Setup | Run time | LSTM test MAE / RMSE | Random forest test MAE / RMSE |
+|---|---|---|---|
+| Reported results | | 7.69 / 13.86 | 8.04 / 13.26 |
+| Pinned requirements, Apple M2 GPU (PyTorch 2.11) | 5 min | 7.69 / 13.86 | 8.02 / 13.23 |
+| CPU only, PyTorch 2.16 | 18 min | 8.47 / 14.21 | 8.02 / 13.23 |
+
+- **GPU vs CPU:** small floating-point differences change when early stopping triggers, so the
+  hyperparameter search can pick a different model. On the CPU run it picked 2 layers and
+  learning rate 5e-4.
+- **Random forest:** it differs slightly with the scikit-learn version.
+- **Persistence baselines:** they are identical everywhere.
+- **Robust conclusion:** both learned models cut test RMSE by about 40% against 48-hour
+  persistence. Which of the two wins on MAE depends on the run.
+
+The notebook picks a CUDA GPU, then an Apple GPU, then the CPU. On older macOS versions, newer
+PyTorch releases can fail on the Apple GPU with a Metal "language version" error. The pinned
+PyTorch 2.11 avoids it.
 
 ## Repository layout
 
